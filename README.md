@@ -8,7 +8,12 @@ ONLY BRAVE **PLAYER 1** CAN INFILTRATE THE HEAVILY FORTIFIED PLANET XENOS...
 
 AND BRING HER BACK BEFORE THE POWER VACUUM LEFT BY HER EMPTY THRONE CONSUMES ALL WORLDS.
 
+PLAY NOW!
+
+[https://www.kestrel320.io](Kestrel320.io)
+
 ![screenshot.png](screenshot.png)
+
 
 ## Local Run
 
@@ -19,3 +24,4 @@ npm start
 ```
 
 Then open `http://localhost:3000`.
+
