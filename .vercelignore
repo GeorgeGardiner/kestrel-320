@@ -1,0 +1,7 @@
+scripts/
+server.js
+README.md
+package.json
+package-lock.json
+.DS_Store
+.git/

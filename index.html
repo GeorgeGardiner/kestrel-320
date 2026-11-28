@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>KESTREL // 320 — Monochrome Arcade Shooter</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div id="stage">
+    <canvas id="gl-canvas"></canvas>
+    <canvas id="fx-canvas"></canvas>
+
+    <!-- Subtle diegetic bezel controls outside the 320x200 CRT screen -->
+    <div id="bezel-hud" aria-label="Cabinet Controls">
+      <div class="bezel-left">
+        <span class="brand">KESTREL // 320</span>
+        <span class="sub">MONOCHROME VECTOR-RASTER SYSTEM</span>
+      </div>
+      <div class="bezel-center">
+        <span><kbd>↑</kbd> THRUST</span>
+        <span><kbd>←</kbd><kbd>→</kbd> BRAKE / ACCEL</span>
+        <span><kbd>↓</kbd> BOMB</span>
+        <span><kbd>SPACE</kbd> FIRE</span>
+      </div>
+      <div class="bezel-right">
+        <button id="btn-music" type="button" title="Toggle Music (N)">MUS: ON</button>
+        <button id="btn-mute" type="button" title="Mute All Audio (M)">SFX: ON</button>
+        <button id="btn-pause" type="button" title="Pause (P)">PAUSE</button>
+      </div>
+    </div>
+  </div>
+
+  <script type="module" src="src/main.js"></script>
+</body>
+</html>

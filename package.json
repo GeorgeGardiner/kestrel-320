@@ -1,0 +1,16 @@
+{
+  "name": "kestrel-320",
+  "version": "1.0.0",
+  "private": true,
+  "description": "KESTREL // 320 — Monochrome 3D wireframe & cel-halftone CRT arcade shooter.",
+  "type": "module",
+  "main": "server.js",
+  "engines": {
+    "node": ">=18"
+  },
+  "scripts": {
+    "build": "echo 'No build step required for static game assets.'",
+    "start": "node server.js",
+    "dev": "node server.js"
+  }
+}
