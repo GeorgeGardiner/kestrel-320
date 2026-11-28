@@ -10,7 +10,7 @@ AND BRING HER BACK BEFORE THE POWER VACUUM LEFT BY HER EMPTY THRONE CONSUMES ALL
 
 PLAY NOW!
 
-[https://www.kestrel320.io](Kestrel320.io)
+[https://www.kestrel320.io](https://www.kestrel320.io)
 
 ![screenshot.png](screenshot.png)
 
