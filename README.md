@@ -8,6 +8,8 @@ ONLY BRAVE **PLAYER 1** CAN INFILTRATE THE HEAVILY FORTIFIED PLANET XENOS...
 
 AND BRING HER BACK BEFORE THE POWER VACUUM LEFT BY HER EMPTY THRONE CONSUMES ALL WORLDS.
 
+![screenshot.png](screenshot.png)
+
 ## Local Run
 
 Requires Node.js `>=18` (zero third-party npm dependencies):
