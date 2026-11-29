@@ -1418,12 +1418,12 @@ export class KestrelGame {
     if (e.kind === 'pwr_double') {
       this.weaponTier = 'double';
       this.audio.playPowerup('double');
-      this.world.addPopup(e.wx, e.wy - 6, 'DOUBLE CANNON');
+      this.world.addPopup(e.wx, e.wy - 6, 'DOUBLE THREAT');
       this.addScore(e.score);
     } else if (e.kind === 'pwr_triple') {
       this.weaponTier = 'triple';
       this.audio.playPowerup('triple');
-      this.world.addPopup(e.wx, e.wy - 6, 'TRIPLE SPREAD');
+      this.world.addPopup(e.wx, e.wy - 6, 'TRIPLE DANGER');
       this.addScore(e.score);
     } else if (e.kind === 'pwr_laser') {
       this.laserTimer = 4.5;
@@ -2233,12 +2233,12 @@ export class KestrelGame {
     ctx.strokeRect(27.5, 31.5, 265, 137);
 
     drawPixelText(ctx, 'KESTREL // 320', 160, 39, { scale: 2, align: 'center', color: '#ffffff' });
-    drawPixelText(ctx, '1999 // SAVE EMPRESS INGRID', 160, 54, { align: 'center', color: '#a8a8b2' });
+    drawPixelText(ctx, 'SAVE EMPRESS INGRID', 160, 54, { align: 'center', color: '#a8a8b2' });
 
-    drawPixelText(ctx, 'UP / W         THRUST UP (COAST TO SAVE FUEL)', 40, 68, { color: '#e4e4e8' });
+    drawPixelText(ctx, 'UP / W         THRUST UP', 40, 68, { color: '#e4e4e8' });
     drawPixelText(ctx, 'LEFT / RIGHT   AIR BRAKES / ACCELERATE', 40, 77, { color: '#e4e4e8' });
-    drawPixelText(ctx, 'DOWN / X       DROP BOMB (START WITH 5)', 40, 86, { color: '#e4e4e8' });
-    drawPixelText(ctx, 'SPACE / Z      FORWARD PULSE GUN', 40, 95, { color: '#e4e4e8' });
+    drawPixelText(ctx, 'DOWN / X       DROP BOMB', 40, 86, { color: '#e4e4e8' });
+    drawPixelText(ctx, 'SPACE / Z      FORWARD CANNONS', 40, 95, { color: '#e4e4e8' });
 
     // Level Selector (only available when ?cheat=true is present in URL)
     if (this.cheatMode) {
