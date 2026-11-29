@@ -270,8 +270,18 @@ export class LofiSynthAudio {
     this.noiseBuffer = null;
     this.masterGain = null;
     this.musicGain = null;
+    this.musicDepthFilter = null;
+    this.vastDryGain = null;
+    this.vastWetGain = null;
+    this.vastReverb = null;
+    this.abyssDroneGain = null;
     this.sfxGain = null;
     this.lofiFilter = null;
+    this.isVastFilter = false;
+    this.vastMixFrom = 0;
+    this.vastMixTarget = 0;
+    this.vastRampStart = 0;
+    this.vastRampDur = 5.0;
 
     this.muted = false;
     this.musicEnabled = true;
@@ -319,10 +329,37 @@ export class LofiSynthAudio {
       this.musicGain = this.ctx.createGain();
       this.musicGain.gain.value = this.musicEnabled ? 0.36 : 0;
 
+      // Dedicated music-only low-pass filter + stereo abyssal Convolver reverb for Graveyard Drift
+      this.musicDepthFilter = this.ctx.createBiquadFilter();
+      this.musicDepthFilter.type = 'lowpass';
+      this.musicDepthFilter.frequency.value = this.isVastFilter ? 1050 : 9600;
+      this.musicDepthFilter.Q.value = this.isVastFilter ? 1.15 : 0.7;
+
+      this.vastDryGain = this.ctx.createGain();
+      this.vastDryGain.gain.value = this.isVastFilter ? 0.58 : 1.0;
+
+      this.vastReverb = this.ctx.createConvolver();
+      this.vastReverb.buffer = this._createAbyssImpulse(3.2, 2.6);
+
+      const reverbTone = this.ctx.createBiquadFilter();
+      reverbTone.type = 'lowpass';
+      reverbTone.frequency.value = 2100;
+
+      this.vastWetGain = this.ctx.createGain();
+      this.vastWetGain.gain.value = this.isVastFilter ? 0.78 : 0.0;
+
       this.sfxGain = this.ctx.createGain();
       this.sfxGain.gain.value = 0.78;
 
-      this.musicGain.connect(this.lofiFilter);
+      this.musicGain.connect(this.musicDepthFilter);
+      this.musicDepthFilter.connect(this.vastDryGain);
+      this.vastDryGain.connect(this.lofiFilter);
+
+      this.musicDepthFilter.connect(this.vastReverb);
+      this.vastReverb.connect(reverbTone);
+      reverbTone.connect(this.vastWetGain);
+      this.vastWetGain.connect(this.lofiFilter);
+
       this.sfxGain.connect(this.lofiFilter);
       this.lofiFilter.connect(compressor);
       compressor.connect(this.masterGain);
@@ -330,6 +367,7 @@ export class LofiSynthAudio {
 
       this.noiseBuffer = this._createNoiseBuffer(1.5);
       this._initThruster();
+      this._initAbyssDrone();
     }
 
     if (this.ctx.state === 'suspended') {
@@ -376,6 +414,59 @@ export class LofiSynthAudio {
     this.thrusterGain = gain;
   }
 
+  _createAbyssImpulse(seconds = 3.2, decayPower = 2.6) {
+    const rate = this.ctx.sampleRate;
+    const len = Math.floor(rate * seconds);
+    const buffer = this.ctx.createBuffer(2, len, rate);
+    const preDelaySamples = Math.floor(rate * 0.028);
+
+    for (let ch = 0; ch < 2; ch++) {
+      const data = buffer.getChannelData(ch);
+      let lp = 0;
+      for (let i = 0; i < len; i++) {
+        if (i < preDelaySamples) {
+          data[i] = 0;
+          continue;
+        }
+        const envPos = (i - preDelaySamples) / Math.max(1, len - preDelaySamples);
+        const attack = Math.min(1, (i - preDelaySamples) / (rate * 0.04));
+        const env = attack * Math.pow(1 - envPos, decayPower);
+        const white = Math.random() * 2 - 1;
+        // Darken impulse gradually for cavernous deep-space diffusion
+        lp = lp * 0.74 + white * 0.26;
+        data[i] = lp * env;
+      }
+    }
+    return buffer;
+  }
+
+  _initAbyssDrone() {
+    if (!this.ctx || !this.musicGain || this.abyssDroneGain) return;
+    const oscA = this.ctx.createOscillator();
+    oscA.type = 'sine';
+    oscA.frequency.value = 55.0; // A1 sub anchor
+
+    const oscB = this.ctx.createOscillator();
+    oscB.type = 'triangle';
+    oscB.frequency.value = 55.28; // Slow beating detune
+
+    const filt = this.ctx.createBiquadFilter();
+    filt.type = 'lowpass';
+    filt.frequency.value = 180;
+
+    const gain = this.ctx.createGain();
+    gain.gain.value = this.isVastFilter ? 0.14 : 0;
+
+    oscA.connect(filt);
+    oscB.connect(filt);
+    filt.connect(gain);
+    gain.connect(this.musicGain);
+
+    oscA.start();
+    oscB.start();
+    this.abyssDroneGain = gain;
+  }
+
   setMuted(muted) {
     this.muted = muted;
     if (this.masterGain && this.ctx) {
@@ -390,7 +481,58 @@ export class LofiSynthAudio {
     }
   }
 
-  setMusicState({ playing, sector = 0, speedMultiplier = 1.0 }) {
+  _getVastMix(time = this.ctx ? this.ctx.currentTime : 0) {
+    if (this.vastRampDur <= 0) return this.vastMixTarget;
+    const t = Math.max(0, Math.min(1, (time - this.vastRampStart) / this.vastRampDur));
+    const eased = t * t * (3 - 2 * t);
+    return this.vastMixFrom + (this.vastMixTarget - this.vastMixFrom) * eased;
+  }
+
+  _setVastState(enabled, duration = 5.0) {
+    const now = this.ctx ? this.ctx.currentTime : 0;
+    const currentMix = this._getVastMix(now);
+    this.isVastFilter = enabled;
+    this.vastMixFrom = currentMix;
+    this.vastMixTarget = enabled ? 1 : 0;
+    this.vastRampStart = now;
+    this.vastRampDur = Math.max(0.05, duration);
+    this._applyVastFilter(enabled, this.vastRampDur);
+  }
+
+  _rampParam(param, target, now, duration, exponential = false) {
+    const cur = exponential
+      ? Math.max(40, Math.min(20000, param.value || target))
+      : Number.isFinite(param.value)
+      ? param.value
+      : target;
+    param.cancelScheduledValues(now);
+    param.setValueAtTime(cur, now);
+    if (exponential) {
+      param.exponentialRampToValueAtTime(target, now + duration);
+    } else {
+      param.linearRampToValueAtTime(target, now + duration);
+    }
+  }
+
+  _applyVastFilter(enabled, duration = 5.0) {
+    if (!this.ctx || !this.musicDepthFilter) return;
+    const now = this.ctx.currentTime;
+    const dur = Math.max(0.05, duration);
+
+    this._rampParam(this.musicDepthFilter.frequency, enabled ? 1050 : 9600, now, dur, true);
+    this._rampParam(this.musicDepthFilter.Q, enabled ? 1.15 : 0.7, now, dur, false);
+
+    if (this.vastDryGain && this.vastWetGain) {
+      this._rampParam(this.vastDryGain.gain, enabled ? 0.58 : 1.0, now, dur, false);
+      this._rampParam(this.vastWetGain.gain, enabled ? 0.78 : 0.0, now, dur, false);
+    }
+
+    if (this.abyssDroneGain) {
+      this._rampParam(this.abyssDroneGain.gain, enabled ? 0.14 : 0.0, now, dur, false);
+    }
+  }
+
+  setMusicState({ playing, sector = 0, speedMultiplier = 1.0, biome = null, vastAbyss = undefined }) {
     this.sectorIndex = Math.max(0, sector % 4);
     this.speedMultiplier = speedMultiplier;
 
@@ -398,6 +540,12 @@ export class LofiSynthAudio {
       this.startMusic();
     } else if (!playing && this.isPlayingMusic) {
       this.stopMusic();
+    }
+
+    const abyssActive = vastAbyss !== undefined ? Boolean(vastAbyss) : biome === 'debris';
+    const wantVast = Boolean(playing && abyssActive);
+    if (wantVast !== this.isVastFilter) {
+      this._setVastState(wantVast, 5.0);
     }
   }
 
@@ -412,6 +560,9 @@ export class LofiSynthAudio {
 
   stopMusic() {
     this.isPlayingMusic = false;
+    if (this.isVastFilter) {
+      this._setVastState(false, 1.2);
+    }
     if (this.schedulerId !== null) {
       clearInterval(this.schedulerId);
       this.schedulerId = null;
@@ -517,8 +668,10 @@ export class LofiSynthAudio {
     if (!this.ctx || !this.isPlayingMusic) return;
     const lookahead = 0.12;
     while (this.nextStepTime < this.ctx.currentTime + lookahead) {
-      // Subtle tempo lift in Sector 4 (boss) or during afterburner, while keeping ~60s core pulse
-      const sectorTempo = this.sectorIndex === 3 ? 1.035 : 1.0;
+      // Subtle tempo lift in Sector 4 (boss) and eased weightless drift into/out of Graveyard Drift
+      const vastMix = this._getVastMix(this.nextStepTime);
+      const baseTempo = this.sectorIndex === 3 ? 1.035 : 1.0;
+      const sectorTempo = baseTempo * (1 - 0.10 * vastMix);
       const thrustTempo = 1 + (this.speedMultiplier - 1) * 0.05;
       const stepDur = 60 / (SONG_BPM * sectorTempo * thrustTempo) / 4;
 
@@ -605,19 +758,21 @@ export class LofiSynthAudio {
       });
     }
 
-    // Channel 4: Drums (Strictly 1 voice per step: Kick, Snare, Ghost, Hat, Open Hat, Crash, or Tom)
+    // Channel 4: Drums (Strictly 1 voice per step; smoothly softened & de-busied across 5s abyss ease)
     const hit = st.perc;
+    const vastMix = this._getVastMix(t);
+    const drumScale = 1 - 0.48 * vastMix;
     if (hit === 'K') {
       this.playVoice({
         wave: 'sine',
-        freq: 146,
-        endFreq: 38,
+        freq: 146 - 28 * vastMix,
+        endFreq: 36,
         attack: 0.002,
         decay: 0.065,
         sustain: 0.14,
         hold: 0.01,
-        release: 0.065,
-        volume: 0.36,
+        release: 0.065 + 0.045 * vastMix,
+        volume: 0.36 * drumScale,
         startTime: t,
         bus: 'music',
       });
@@ -626,13 +781,13 @@ export class LofiSynthAudio {
       this.playVoice({
         wave: 'noise',
         attack: 0.002,
-        decay: isHalftime ? 0.11 : 0.055,
+        decay: isHalftime ? 0.11 : 0.055 + 0.055 * vastMix,
         sustain: isHalftime ? 0.22 : 0.12,
         hold: isHalftime ? 0.04 : 0.01,
-        release: isHalftime ? 0.18 : 0.08,
-        volume: isHalftime ? 0.26 : 0.22,
+        release: isHalftime ? 0.18 : 0.08 + 0.10 * vastMix,
+        volume: (isHalftime ? 0.26 : 0.22) * drumScale,
         filterType: 'bandpass',
-        filterFreq: 1950,
+        filterFreq: 1950 - 700 * vastMix,
         filterQ: 0.9,
         startTime: t,
         bus: 'music',
@@ -646,14 +801,16 @@ export class LofiSynthAudio {
         sustain: 0.06,
         hold: 0.004,
         release: 0.035,
-        volume: 0.08,
+        volume: 0.08 * drumScale,
         filterType: 'bandpass',
-        filterFreq: 2100,
+        filterFreq: 2100 - 700 * vastMix,
         filterQ: 1.1,
         startTime: t,
         bus: 'music',
       });
     } else if (hit === 'H') {
+      const hatScale = Math.max(0, 1 - vastMix * 1.35);
+      if (hatScale <= 0.02) return; // Fade out tight 16th hi-hats smoothly into the void
       this.playVoice({
         wave: 'noise',
         attack: 0.001,
@@ -661,7 +818,7 @@ export class LofiSynthAudio {
         sustain: 0.05,
         hold: 0.002,
         release: 0.022,
-        volume: 0.085,
+        volume: 0.085 * hatScale,
         filterType: 'highpass',
         filterFreq: 5600,
         startTime: t,

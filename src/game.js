@@ -260,7 +260,12 @@ export class KestrelGame {
     this.introTimer = 0;
     this.introLastTickChars = 0;
     this.audio.playSectorBanner();
-    this.audio.setMusicState({ playing: true, sector: LEVELS[startIdx].musicSector, speedMultiplier: 0.92 });
+    this.audio.setMusicState({
+      playing: true,
+      sector: LEVELS[startIdx].musicSector,
+      speedMultiplier: 0.92,
+      biome: LEVELS[startIdx].biome,
+    });
   }
 
   skipIntro() {
@@ -317,7 +322,12 @@ export class KestrelGame {
       `LVL ${String(lvl.num).padStart(2, '0')} // ${lvl.name}`,
       `${String(lvl.num).padStart(2, '0')} OF 12 // ENGAGE`
     );
-    this.audio.setMusicState({ playing: true, sector: lvl.musicSector, speedMultiplier: 1.0 });
+    this.audio.setMusicState({
+      playing: true,
+      sector: lvl.musicSector,
+      speedMultiplier: 1.0,
+      biome: lvl.biome,
+    });
   }
 
   showBanner(title, sub) {
@@ -495,8 +505,15 @@ export class KestrelGame {
     }
     if (this.bannerTimer > 0) this.bannerTimer = Math.max(0, this.bannerTimer - dt);
 
-    // Update audio state
-    this.audio.setMusicState({ playing: true, sector: nextInfo.level.musicSector, speedMultiplier: this.speedFactor });
+    // Update audio state (look ahead by viewport width so abyss ease-in begins exiting Level 4)
+    const audioBiomeInfo = this.world.getLevelInfoAt(this.world.scrollDist + WORLD_W);
+    this.audio.setMusicState({
+      playing: true,
+      sector: nextInfo.level.musicSector,
+      speedMultiplier: this.speedFactor,
+      biome: nextInfo.level.biome,
+      vastAbyss: audioBiomeInfo.level.biome === 'debris',
+    });
 
     // Update Player Ship
     this._updatePlayer(dt, climbing, accelerating, braking, screenRect);
@@ -1535,7 +1552,7 @@ export class KestrelGame {
     this.player.y = 128;
     this.bannerTimer = 0;
 
-    this.audio.setMusicState({ playing: true, sector: 0, speedMultiplier: 1.04 });
+    this.audio.setMusicState({ playing: true, sector: 0, speedMultiplier: 1.04, biome: 'victory' });
     this.audio.playPowerup('laser');
     this.fx.spawnExplosion(90, 75, screenRect, 1.8, { breakout: true });
     this.fx.spawnExplosion(230, 85, screenRect, 1.8, { breakout: true });
