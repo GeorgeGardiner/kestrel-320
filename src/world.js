@@ -234,8 +234,24 @@ export class World {
         });
       } else if (sp.kind === 'rocket') {
         this.enemies.push({
-          id: sp.id, kind: 'rocket', wx: sp.wx, wy: floorSafe - 6,
-          vx: 0, vy: 0, w: 8, h: 11, hp: 1, score: 100, launched: false, flash: 0, phase: 0,
+          id: sp.id,
+          kind: 'rocket',
+          wx: sp.wx,
+          wy: floorSafe - 6,
+          vx: 0,
+          vy: 0,
+          w: 8,
+          h: 11,
+          hp: 1,
+          score: 100,
+          launched: false,
+          igniting: false,
+          willLaunch: sp.willLaunch ?? Math.random() >= 0.18,
+          launchDist: sp.launchDist ?? (64 + Math.random() * 116),
+          fuseDelay: sp.fuseDelay ?? (Math.random() * 0.34),
+          vyScale: sp.vyScale ?? (0.86 + Math.random() * 0.34),
+          flash: 0,
+          phase: 0,
         });
       } else if (sp.kind === 'turret') {
         const isCeil = Boolean(sp.ceiling);

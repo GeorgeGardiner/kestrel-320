@@ -8,6 +8,7 @@ import {
   SPRITE_MEGA_BOMB,
   SPRITE_PWR_DOUBLE,
   SPRITE_PWR_LASER,
+  SPRITE_PWR_LIFE,
   SPRITE_PWR_MEGABOMB,
   SPRITE_PWR_TRIPLE,
 } from './sprites.js';
@@ -127,7 +128,7 @@ export class KestrelGame {
     this.highScore = Number(localStorage.getItem(HIGHSCORE_KEY) || 0);
     this.maxUnlockedLevel = Math.max(1, Math.min(LEVELS.length, Number(localStorage.getItem(MAXLEVEL_KEY) || 1)));
     this.selectedLevel = 1;
-    this.nextExtraLifeScore = 15000;
+    this.nextExtraLifeScore = 6000;
     this.lives = 3;
     this.bombs = 5;
     this.fuel = 100;
@@ -218,6 +219,7 @@ export class KestrelGame {
 
     if (this.state === 'title' || this.state === 'gameover' || this.state === 'victory') {
       if ((this.state === 'gameover' || this.state === 'victory') && (code === 'Escape' || code === 'KeyT')) {
+        this.audio.stopGameOverMarch();
         this.state = 'title';
         return;
       }
@@ -268,6 +270,7 @@ export class KestrelGame {
 
   startNewGame() {
     this.audio.unlock();
+    this.audio.stopGameOverMarch();
     const startIdx = this.cheatMode
       ? Math.max(0, Math.min(LEVELS.length - 1, this.selectedLevel - 1))
       : 0;
@@ -276,7 +279,7 @@ export class KestrelGame {
 
     this.state = 'playing';
     this.score = 0;
-    this.nextExtraLifeScore = 15000;
+    this.nextExtraLifeScore = 6000;
     this.lives = 3;
     this.bombs = 5;
     this.fuel = 100;
@@ -361,8 +364,8 @@ export class KestrelGame {
     }
     if (this.score >= this.nextExtraLifeScore) {
       this.lives = Math.min(6, this.lives + 1);
-      this.nextExtraLifeScore += 15000;
-      this.audio.playFuelPickup();
+      this.nextExtraLifeScore += 10000;
+      this.audio.playPowerup('life');
       this.world.addPopup(this.world.scrollDist + this.player.screenX, this.player.y - 10, '+1UP');
     }
   }
@@ -530,6 +533,7 @@ export class KestrelGame {
         } else {
           this.state = 'gameover';
           this.audio.stopMusic();
+          this.audio.playGameOverMarch();
         }
       }
       return;
@@ -867,9 +871,21 @@ export class KestrelGame {
 
       if (e.kind === 'rocket') {
         const dist = e.wx - pWx;
-        if (!e.launched && dist < 142 && dist > -8) {
-          e.launched = true;
-          e.vy = -(64 + lvlIdx * 2.4);
+        if (!e.launched && e.willLaunch !== false) {
+          if (!e.igniting && dist < (e.launchDist ?? 142) && dist > -8) {
+            e.igniting = true;
+          }
+          if (e.igniting) {
+            e.fuseDelay = (e.fuseDelay ?? 0) - dt;
+            if (Math.random() < 0.75) {
+              this.world.addPixelBurst(e.wx, e.wy + 5, 1, 16);
+            }
+            if (e.fuseDelay <= 0) {
+              e.igniting = false;
+              e.launched = true;
+              e.vy = -(64 + lvlIdx * 2.4) * (e.vyScale ?? 1);
+            }
+          }
         }
         if (e.launched) {
           e.wy += e.vy * dt;
@@ -1420,6 +1436,11 @@ export class KestrelGame {
       this.audio.playPowerup('megabomb');
       this.world.addPopup(e.wx, e.wy - 6, 'MEGA BOMB ARMED');
       this.addScore(e.score);
+    } else if (e.kind === 'pwr_life') {
+      this.lives = Math.min(6, this.lives + 1);
+      this.audio.playPowerup('life');
+      this.world.addPopup(e.wx, e.wy - 6, '+1UP RESERVE!');
+      this.addScore(e.score);
     } else if (e.kind === 'bomb_crate' || (e.kind === 'pod' && e.payload === 'bomb')) {
       this.bombs = Math.min(9, this.bombs + 2);
       this.audio.playBombPickup();
@@ -1864,6 +1885,7 @@ export class KestrelGame {
           pwr_triple: ['pwr_triple', SPRITE_PWR_TRIPLE, 'TRI'],
           pwr_laser: ['pwr_laser', SPRITE_PWR_LASER, 'LZR'],
           pwr_megabomb: ['pwr_megabomb', SPRITE_PWR_MEGABOMB, 'MGA'],
+          pwr_life: ['pwr_life', SPRITE_PWR_LIFE, '1UP'],
         };
         const [key, mat, tag] = pSprites[e.kind];
         const rx = Math.round(sx);

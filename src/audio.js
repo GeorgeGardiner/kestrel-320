@@ -284,6 +284,10 @@ export class LofiSynthAudio {
     this.nextStepTime = 0;
     this.schedulerId = null;
 
+    // Signal Lost (Game Over) 10s funeral march scheduler
+    this.funeralTimer = null;
+    this.funeralBus = null;
+
     // Continuous thruster voice (uses SFX pool)
     this.thrusterNode = null;
     this.thrusterGain = null;
@@ -398,6 +402,7 @@ export class LofiSynthAudio {
   }
 
   startMusic() {
+    this.stopGameOverMarch();
     if (!this.unlock() || this.isPlayingMusic) return;
     this.isPlayingMusic = true;
     this.stepIndex = 0;
@@ -436,10 +441,11 @@ export class LofiSynthAudio {
     vibratoDelay = 0.08,
     startTime = null,
     bus = 'sfx',
+    targetGain = null,
   }) {
     if (!this.ctx || this.muted) return;
     const now = startTime ?? this.ctx.currentTime;
-    const targetBus = bus === 'music' ? this.musicGain : this.sfxGain;
+    const targetBus = targetGain ?? (bus === 'music' ? this.musicGain : this.sfxGain);
     if (!targetBus) return;
 
     let src;
@@ -900,7 +906,9 @@ export class LofiSynthAudio {
   playPowerup(kind = 'double') {
     const now = this.ctx ? this.ctx.currentTime : 0;
     const notes =
-      kind === 'laser'
+      kind === 'life'
+        ? [523.25, 659.25, 783.99, 1046.5, 1318.5, 1567.98]
+        : kind === 'laser'
         ? [523.25, 659.25, 783.99, 1046.5, 1318.5]
         : kind === 'megabomb'
         ? [392.0, 523.25, 659.25, 987.77]
@@ -1062,5 +1070,192 @@ export class LofiSynthAudio {
       filterFreq: 1600 + Math.random() * 900,
       filterQ: 1.4,
     });
+  }
+
+  stopGameOverMarch() {
+    if (this.funeralTimer !== null) {
+      clearInterval(this.funeralTimer);
+      this.funeralTimer = null;
+    }
+    if (this.funeralBus && this.ctx) {
+      const deadBus = this.funeralBus;
+      this.funeralBus = null;
+      const now = this.ctx.currentTime;
+      try {
+        deadBus.gain.cancelScheduledValues(now);
+        deadBus.gain.setValueAtTime(deadBus.gain.value, now);
+        deadBus.gain.linearRampToValueAtTime(0, now + 0.04);
+      } catch {}
+      setTimeout(() => {
+        try {
+          deadBus.disconnect();
+        } catch {}
+      }, 80);
+    }
+  }
+
+  /**
+   * 10.0-second futuristic funeral march ("SIGNAL LOST // 1999 REQUIEM")
+   * Scheduled cleanly via lookahead timer so retrying cancels remaining notes immediately.
+   */
+  playGameOverMarch() {
+    this.stopGameOverMarch();
+    if (!this.unlock() || !this.musicGain) return;
+
+    const bus = this.ctx.createGain();
+    bus.gain.value = 1.0;
+    bus.connect(this.musicGain);
+    this.funeralBus = bus;
+
+    const events = [
+      // Bar 1 (0.00s - 5.00s @ 48 BPM): Dotted funeral march over Am -> F
+      { t: 0.00, bass: 'A2', bassDur: 1.15, pad: ['C4', 'E4'], padDur: 2.2, lead: 'A4', leadDur: 0.72, drum: 'K' },
+      { t: 0.9375, lead: 'A4', leadDur: 0.20, drum: 'S' },
+      { t: 1.25, bass: 'A2', bassDur: 1.15, lead: 'A4', leadDur: 0.72, drum: 'K' },
+      { t: 2.1875, lead: 'A4', leadDur: 0.20, drum: 'S' },
+      { t: 2.50, bass: 'F2', bassDur: 1.15, pad: ['A3', 'C4'], padDur: 2.2, lead: 'C5', leadDur: 0.72, drum: 'K' },
+      { t: 3.4375, lead: 'B4', leadDur: 0.20, drum: 'S' },
+      { t: 3.75, bass: 'F2', bassDur: 1.15, lead: 'B4', leadDur: 0.45, drum: 'K' },
+      { t: 4.375, lead: 'A4', leadDur: 0.45, drum: 'G' },
+
+      // Bar 2 (5.00s - 10.00s): Dm -> E7 -> final Am carrier fade
+      { t: 5.00, bass: 'D2', bassDur: 1.15, pad: ['F3', 'D4'], padDur: 1.1, lead: 'A4', leadDur: 0.45, drum: 'K' },
+      { t: 5.625, lead: 'G#4', leadDur: 0.45, drum: 'G' },
+      { t: 6.25, bass: 'E2', bassDur: 1.15, pad: ['E3', 'B3', 'G#4'], padDur: 1.1, lead: 'A4', leadDur: 0.72, drum: 'K' },
+      { t: 7.1875, lead: 'E4', leadDur: 0.22, drum: 'S' },
+      { t: 7.50, bass: 'A1', bassDur: 2.15, pad: ['E3', 'C4', 'E4'], padDur: 2.1, lead: 'A4', leadDur: 2.05, drum: 'K' },
+      { t: 8.40, drum: 'STATIC' },
+    ];
+
+    const startTime = this.ctx.currentTime + 0.05;
+    let nextIdx = 0;
+
+    const scheduleChunk = () => {
+      if (!this.ctx || this.funeralBus !== bus) return;
+      const horizon = this.ctx.currentTime + 0.16;
+
+      while (nextIdx < events.length && startTime + events[nextIdx].t <= horizon) {
+        const ev = events[nextIdx++];
+        const when = startTime + ev.t;
+
+        if (this.musicEnabled && !this.muted) {
+          if (ev.bass) {
+            this.playVoice({
+              wave: 'sawtooth',
+              freq: midiToFreq(noteToMidi(ev.bass)),
+              attack: 0.03,
+              decay: 0.18,
+              sustain: 0.62,
+              hold: ev.bassDur * 0.72,
+              release: 0.32,
+              volume: 0.26,
+              filterType: 'lowpass',
+              filterFreq: 420,
+              filterEndFreq: 190,
+              filterQ: 1.6,
+              startTime: when,
+              targetGain: bus,
+            });
+          }
+
+          if (ev.pad) {
+            ev.pad.forEach((n) => {
+              this.playVoice({
+                wave: 'triangle',
+                freq: midiToFreq(noteToMidi(n)),
+                attack: 0.08,
+                decay: 0.22,
+                sustain: 0.55,
+                hold: Math.max(0.1, ev.padDur * 0.68),
+                release: 0.35,
+                volume: 0.085,
+                filterType: 'lowpass',
+                filterFreq: 1350,
+                startTime: when,
+                targetGain: bus,
+              });
+            });
+          }
+
+          if (ev.lead) {
+            const f = midiToFreq(noteToMidi(ev.lead));
+            const isLong = ev.leadDur >= 0.45;
+            this.playVoice({
+              wave: 'sawtooth',
+              freq: f,
+              attack: isLong ? 0.045 : 0.012,
+              decay: 0.10,
+              sustain: 0.65,
+              hold: Math.max(0.04, ev.leadDur * 0.75),
+              release: isLong ? 0.28 : 0.09,
+              volume: 0.17,
+              filterType: 'lowpass',
+              filterFreq: 2100,
+              filterEndFreq: 1150,
+              filterQ: 1.5,
+              vibratoDepth: isLong ? f * 0.0085 : 0,
+              vibratoRate: 4.8,
+              vibratoDelay: 0.10,
+              startTime: when,
+              targetGain: bus,
+            });
+          }
+
+          if (ev.drum === 'K') {
+            this.playVoice({
+              wave: 'sine',
+              freq: 98,
+              endFreq: 34,
+              attack: 0.004,
+              decay: 0.14,
+              sustain: 0.18,
+              hold: 0.02,
+              release: 0.18,
+              volume: 0.32,
+              startTime: when,
+              targetGain: bus,
+            });
+          } else if (ev.drum === 'S' || ev.drum === 'G') {
+            this.playVoice({
+              wave: 'noise',
+              attack: 0.006,
+              decay: 0.07,
+              sustain: 0.14,
+              hold: 0.015,
+              release: 0.11,
+              volume: ev.drum === 'S' ? 0.14 : 0.07,
+              filterType: 'bandpass',
+              filterFreq: 950,
+              filterQ: 1.2,
+              startTime: when,
+              targetGain: bus,
+            });
+          } else if (ev.drum === 'STATIC') {
+            this.playVoice({
+              wave: 'noise',
+              attack: 0.25,
+              decay: 0.35,
+              sustain: 0.35,
+              hold: 0.45,
+              release: 0.55,
+              volume: 0.06,
+              filterType: 'bandpass',
+              filterFreq: 1100,
+              filterEndFreq: 360,
+              filterQ: 1.8,
+              startTime: when,
+              targetGain: bus,
+            });
+          }
+        }
+      }
+
+      if (nextIdx >= events.length && this.ctx.currentTime >= startTime + 10.2) {
+        this.stopGameOverMarch();
+      }
+    };
+
+    scheduleChunk();
+    this.funeralTimer = window.setInterval(scheduleChunk, 50);
   }
 }

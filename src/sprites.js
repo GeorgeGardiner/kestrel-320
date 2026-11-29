@@ -248,6 +248,21 @@ export const SPRITE_PWR_MEGABOMB = [
   '..0000000..',
 ];
 
+// Life Pickup: Extra Reserve Ship / Heart Capsule (11x11)
+export const SPRITE_PWR_LIFE = [
+  '..0000000..',
+  '.044444440.',
+  '04111111140',
+  '04144144140',
+  '04444444440',
+  '04444444440',
+  '04144444140',
+  '04114441140',
+  '03111411130',
+  '.033333330.',
+  '..0000000..',
+];
+
 // Mega Bomb projectile (9x6)
 export const SPRITE_MEGA_BOMB = [
   '..00000..',
